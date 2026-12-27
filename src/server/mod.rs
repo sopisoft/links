@@ -1,86 +1,102 @@
-pub mod routes;
+pub(crate) mod assets;
+mod language;
+mod media;
+mod pages;
+mod security;
+
+use std::sync::Arc;
 
 use axum::{
-    Json, Router,
-    extract::Path,
+    Extension, Json, Router,
     http::{StatusCode, header},
+    middleware,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde_json::{Value, json};
+use tower_http::compression::{CompressionLayer, predicate::NotForContentType};
 
 use crate::{
-    frontend,
-    links::{LINKS, LinkId},
-    services::{github, misskey},
+    links::{self, LinkId},
+    media::state::AppState,
+    services::github,
 };
 
-pub fn service_path(id: LinkId) -> &'static str {
-    match id {
-        LinkId::Twitter => "/twitter",
-        LinkId::Github => "/github",
-        LinkId::Misskey => "/misskey",
-        LinkId::Annict => "/annict",
-        LinkId::Mixi => "/mixi",
-        LinkId::Discord => "/discord",
-        LinkId::Bluesky => "/bluesky",
-    }
-}
+use pages::Page;
 
-pub fn router(mut router: Router) -> Router {
-    router = router
-        .route("/", get(routes::index))
-        .route("/settings", get(routes::index))
-        .route("/settings/language", post(routes::set_language));
-    for link in LINKS.iter().filter(|link| link.id != LinkId::Bluesky) {
-        router = router.route(service_path(link.id), get(routes::index));
+pub fn router() -> Router {
+    let mut router = Router::new()
+        .route("/", get(pages::entry).layer(Extension(Page::Home)))
+        .route(
+            "/settings",
+            get(pages::entry).layer(Extension(Page::Settings)),
+        )
+        .route("/settings/language", post(language::save));
+    for link in links::published() {
+        router = router.route(
+            link.path,
+            get(pages::entry).layer(Extension(Page::Service(link))),
+        );
     }
     router
-        .route("/github/repositories", get(routes::index))
-        .route("/annict/genres", get(routes::index))
-        .route("/annict/genres/{genre}", get(routes::index))
-        .route("/annict/stats", get(routes::index))
-        .route("/img/misskey-emoji/{name}", get(misskey::emoji))
         .route(
-            "/x",
-            get(|| async { axum::response::Redirect::permanent("/twitter") }),
+            "/github/repositories",
+            get(pages::entry).layer(Extension(Page::Service(links::find(LinkId::Github)))),
         )
         .route(
-            "/github/activity",
-            get(|| async { axum::response::Redirect::permanent("/github") }),
+            "/annict/genres",
+            get(pages::entry).layer(Extension(Page::Genres(None))),
         )
-}
-
-pub fn api_router() -> Router {
-    Router::new().nest(
-        "/api",
-        Router::new()
-            .route("/apps", get(apps))
-            .route("/apps/github/repositories", get(github::api))
-            .fallback(|| async { StatusCode::NOT_FOUND }),
-    )
+        .route("/annict/genres/{genre}", get(pages::genre))
+        .route(
+            "/annict/stats",
+            get(pages::entry).layer(Extension(Page::Stats)),
+        )
+        .route("/assets/app/{name}", get(assets::serve))
+        .route("/assets/styles.css", get(media::styles))
+        .route("/robots.txt", get(media::robots))
+        .route("/icon.svg", get(media::icon_svg))
+        .route("/ogp.svg", get(media::ogp_svg))
+        .route("/favicon.ico", get(media::favicon_ico))
+        .route("/icon.{ext}", get(media::icon_raster))
+        .route("/ogp.{ext}", get(media::ogp_raster))
+        .route("/img/{id}", get(media::favicon_by_id))
+        .route("/img/misskey-emoji/{name}", get(media::misskey_emoji))
+        .nest(
+            "/api",
+            Router::new()
+                .route("/apps", get(apps))
+                .route("/apps/github/repositories", get(repositories))
+                .fallback(|| async { StatusCode::NOT_FOUND }),
+        )
+        .layer(Extension(Arc::new(AppState::default())))
+        .layer(middleware::from_fn(security::security_headers))
+        .layer(CompressionLayer::new().compress_when(NotForContentType::IMAGES))
 }
 
 async fn apps() -> Json<Vec<Value>> {
-    Json(LINKS.iter().filter(|link| link.id != LinkId::Bluesky).map(|link| {
-        let path = service_path(link.id);
-        json!({
-            "id": link.id.as_str(), "label": if link.id == LinkId::Twitter { "X" } else { link.text },
-            "handle": link.handle, "url": link.href, "path": path, "tabs": []
-        })
-    }).collect())
+    Json(
+        links::published()
+            .map(|link| {
+                json!({
+                    "id": link.id.as_str(), "label": link.text, "handle": link.handle,
+                    "url": link.href, "path": link.path, "tabs": []
+                })
+            })
+            .collect(),
+    )
 }
 
-pub async fn asset(Path(name): Path<String>) -> Response {
-    match frontend::asset(&name) {
-        Some((mime, bytes)) => (
-            [
-                (header::CONTENT_TYPE, mime),
-                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
-            ],
-            bytes,
+async fn repositories() -> Response {
+    match github::load().await {
+        Some(result) => Json(json!({
+            "data": result.entries.as_ref(), "fetchedAt": result.fetched_at, "stale": result.stale
+        }))
+        .into_response(),
+        None => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::RETRY_AFTER, "30")],
         )
             .into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
     }
 }

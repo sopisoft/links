@@ -11,7 +11,7 @@ mise run dev
 
 http://localhost:3000 で開きます。CSS・TypeScriptを変更した場合は `pnpm build` でアセットを作り直し、Axumを再起動します。アセットはRustのビルド時に埋め込みます。
 
-`mise run check` で型、Lint、フォーマット、Rustのコンパイルを確認します。フロントエンドの整形は `pnpm format`、Rustの整形は `cargo fmt` です。GitHub APIの認証が必要な環境では、`GITHUB_TOKEN` をサーバーに設定します。Annictの視聴件数には、プロジェクト直下の `.env` に設定済みの `ANNICT_TOKEN` を使います。miseは起動時に `.env` を自動で読み込みます。
+`mise run check` で型、Lint、フォーマット、Rustのコンパイルを確認します。`mise run format` は Maud、Rust、フロントエンドを順番に整形します。GitHub APIの認証が必要な環境では、`GITHUB_TOKEN` をサーバーに設定します。Annictの視聴件数には、プロジェクト直下の `.env` に設定済みの `ANNICT_TOKEN` を使います。miseは起動時に `.env` を自動で読み込みます。
 
 ## Docker
 

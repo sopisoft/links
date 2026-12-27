@@ -2,6 +2,7 @@
 node = "24.10.0"
 pnpm = "10.34.3"
 rust = "1.99.1"
+"cargo:maudfmt" = "0.1.9"
 
 [tasks.setup]
 run = "pnpm install --frozen-lockfile"
@@ -11,6 +12,9 @@ run = ["pnpm build", "cargo build --locked"]
 
 [tasks.dev]
 run = ["pnpm build", "cargo run --locked"]
+
+[tasks.format]
+run = ["maudfmt src/pages src/server/pages.rs", "cargo fmt --all", "pnpm format"]
 
 [tasks.check]
 run = [

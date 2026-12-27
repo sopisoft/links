@@ -68,3 +68,37 @@ const fn description_ja(id: LinkId) -> &'static str {
         LinkId::Bluesky => "何もしていません",
     }
 }
+
+pub(super) fn detect_lang(headers: &HeaderMap) -> Lang {
+    headers
+        .get("accept-language")
+        .and_then(|v| v.to_str().ok())
+        .map(|raw| {
+            raw.split(',')
+                .fold((Lang::Ja, 0.0f32), |best, part| {
+                    let mut p = part.trim().split(';');
+                    let tag = p.next().unwrap_or("").trim();
+                    let q = p
+                        .find_map(|s| s.strip_prefix("q=").and_then(|s| s.parse::<f32>().ok()))
+                        .unwrap_or(1.0);
+                    let lang = lang_from_tag(tag);
+                    match lang {
+                        Some(l) if q > best.1 => (l, q),
+                        _ => best,
+                    }
+                })
+                .0
+        })
+        .unwrap_or(Lang::Ja)
+}
+
+fn lang_from_tag(tag: &str) -> Option<Lang> {
+    if tag.len() < 2 {
+        return None;
+    }
+    match tag.get(..2)?.to_ascii_lowercase().as_str() {
+        "ja" => Some(Lang::Ja),
+        "en" => Some(Lang::En),
+        _ => None,
+    }
+}

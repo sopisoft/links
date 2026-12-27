@@ -1,7 +1,4 @@
-use std::{
-    sync::OnceLock,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -14,17 +11,23 @@ pub struct Counts {
     pub records: Option<u64>,
 }
 
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static CACHE: Mutex<Option<(Instant, Counts)>> = Mutex::const_new(None);
+
+const FRESH_FOR: Duration = Duration::from_secs(600);
+
+pub(crate) fn cached() -> Option<Counts> {
+    let (time, counts) = (*CACHE.try_lock().ok()?)?;
+    (time.elapsed() < FRESH_FOR).then_some(counts)
+}
 
 pub async fn counts() -> Counts {
     let mut cache = CACHE.lock().await;
     if let Some((time, counts)) = *cache
-        && time.elapsed() < Duration::from_secs(600)
+        && time.elapsed() < FRESH_FOR
     {
         return counts;
     }
-    let client = CLIENT.get_or_init(reqwest::Client::new);
+    let client = crate::services::http();
     let counts = if let Some(counts) = from_api(client).await {
         counts
     } else {

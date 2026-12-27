@@ -1,3 +1,7 @@
+use super::heatmap::{Day, Days};
+use chrono::{DateTime, Days as CalendarDays, Utc};
+use std::time::SystemTime;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::OnceLock,
@@ -45,17 +49,26 @@ pub struct Note {
     pub warning: Option<String>,
 }
 
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static CACHE: Mutex<Option<(Instant, Option<Profile>)>> = Mutex::const_new(None);
+
+fn cache_duration(profile: &Option<Profile>) -> Duration {
+    Duration::from_secs(if profile.is_some() { 300 } else { 60 })
+}
+
+pub(crate) fn cached() -> Option<Option<Profile>> {
+    let cache = CACHE.try_lock().ok()?;
+    let (time, profile) = cache.as_ref()?;
+    (time.elapsed() < cache_duration(profile)).then(|| profile.clone())
+}
 
 pub async fn load() -> Option<Profile> {
     let mut cache = CACHE.lock().await;
     if let Some((time, profile)) = cache.as_ref()
-        && time.elapsed() < Duration::from_secs(if profile.is_some() { 300 } else { 60 })
+        && time.elapsed() < cache_duration(profile)
     {
         return profile.clone();
     }
-    let client = CLIENT.get_or_init(reqwest::Client::new);
+    let client = crate::services::http();
     let profile = fetch(client).await;
     *cache = Some((Instant::now(), profile.clone()));
     profile
@@ -200,29 +213,7 @@ pub(super) async fn post(client: &reqwest::Client, url: &str, body: Value) -> Op
         .ok()
 }
 
-pub async fn emoji(
-    axum::extract::Path(name): axum::extract::Path<String>,
-) -> axum::response::Response {
-    use axum::{
-        http::{StatusCode, header},
-        response::IntoResponse,
-    };
-
-    let name = name.split_once('.').map_or(name.as_str(), |(name, _)| name);
-    match emoji_image(name).await {
-        Some((mime, bytes)) => (
-            [
-                (header::CONTENT_TYPE, mime),
-                (header::CACHE_CONTROL, "public, max-age=3600"),
-            ],
-            bytes,
-        )
-            .into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-async fn emoji_image(name: &str) -> Option<(&'static str, Vec<u8>)> {
+pub(crate) async fn emoji_image(name: &str) -> Option<(&'static str, Vec<u8>)> {
     const MAX_BYTES: usize = 2 * 1024 * 1024;
     static IMAGES: OnceLock<reqwest::Client> = OnceLock::new();
 
@@ -278,4 +269,36 @@ async fn emoji_image(name: &str) -> Option<(&'static str, Vec<u8>)> {
         _ => return None,
     };
     Some((mime, bytes))
+}
+
+pub(super) async fn activity() -> Option<Days> {
+    let profile = load().await?;
+    let client = super::http();
+    let now = DateTime::<Utc>::from(SystemTime::now());
+    let payload = post(
+        client, "https://misskey.io/api/charts/user/notes",
+        serde_json::json!({ "userId": profile.id, "span": "day", "limit": 365, "offset": now.timestamp_millis() }),
+    ).await?;
+    let counts = payload["inc"].as_array()?;
+    let mut days = Days::new();
+    for (offset, count) in counts.iter().take(365).enumerate() {
+        let date = now
+            .date_naive()
+            .checked_sub_days(CalendarDays::new(offset as u64))?;
+        let level = match count.as_u64()? {
+            0 => 0,
+            1 => 1,
+            2..=3 => 2,
+            4..=7 => 3,
+            _ => 4,
+        };
+        days.insert(
+            date.to_string(),
+            Day {
+                level,
+                records: None,
+            },
+        );
+    }
+    (!days.is_empty()).then_some(days)
 }

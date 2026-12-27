@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    sync::{Arc, OnceLock},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -25,16 +25,23 @@ static CACHE: Mutex<Cache> = Mutex::const_new(Cache {
     entry: None,
     retry_after: None,
 });
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+const FRESH_FOR: Duration = Duration::from_secs(3600);
+
+pub(crate) fn cached() -> Option<Arc<[Work]>> {
+    let cache = CACHE.try_lock().ok()?;
+    let (time, data) = cache.entry.as_ref()?;
+    (time.elapsed() < FRESH_FOR).then(|| Arc::clone(data))
+}
 
 pub async fn load() -> Option<Arc<[Work]>> {
     let mut cache = CACHE.lock().await;
     let fresh = cache
         .entry
         .as_ref()
-        .is_some_and(|(time, _)| time.elapsed() < Duration::from_secs(3600));
+        .is_some_and(|(time, _)| time.elapsed() < FRESH_FOR);
     if !fresh && cache.retry_after.is_none_or(|time| time <= Instant::now()) {
-        let client = CLIENT.get_or_init(reqwest::Client::new);
+        let client = crate::services::http();
         if let Ok(Some(works)) = tokio::time::timeout(Duration::from_secs(20), fetch(client)).await
         {
             cache.entry = Some((Instant::now(), works.into()));

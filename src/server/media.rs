@@ -6,16 +6,14 @@ use crate::media::images::{
     respond_image_with_cache,
 };
 use crate::media::state::AppState;
-use crate::pages::{PageData, i18n::LANGUAGE_COOKIE, styles_css};
-use axum::body::Body;
+use crate::pages::layout::styles_css;
+use axum::Extension;
 use axum::extract::Path;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderName, SET_COOKIE, VARY};
-use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
-use axum::middleware::Next;
-use axum::response::{Html, IntoResponse, Redirect, Response};
-use axum::{Extension, Form};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
-use std::{collections::HashMap, sync::Arc};
 const FAVICON_FETCH_TIMEOUT: Duration = Duration::from_secs(6);
 const ICON_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 const SITE_FAVICON_CACHE_CONTROL: &str = "public, max-age=86400, stale-while-revalidate=3600";
@@ -27,93 +25,6 @@ fn cache_headers(content_type: &'static str, cache_control: &'static str) -> Hea
     headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
     headers.insert(VARY, HeaderValue::from_static("Accept-Encoding"));
     headers
-}
-
-pub async fn security_headers(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    let headers = response.headers_mut();
-    let nonce = "nonce-".to_string() + &nanoid::nanoid!(16);
-    insert_if_missing(
-        headers,
-        "content-security-policy",
-        format!(
-            "default-src 'none'; form-action 'self'; connect-src 'self'; img-src 'self' https://s4.anilist.co; style-src 'self'; font-src 'self'; script-src 'self' '{nonce}';",
-            nonce = nonce
-        )
-        .as_str(),
-    );
-    insert_if_missing(
-        headers,
-        "referrer-policy",
-        "strict-origin-when-cross-origin",
-    );
-    insert_if_missing(headers, "x-content-type-options", "nosniff");
-    insert_if_missing(headers, "x-frame-options", "DENY");
-    insert_if_missing(
-        headers,
-        "permissions-policy",
-        "camera=(), microphone=(), geolocation=(), interest-cohort=()",
-    );
-    insert_if_missing(headers, "cross-origin-opener-policy", "same-origin");
-    insert_if_missing(headers, "cross-origin-resource-policy", "same-origin");
-    response
-}
-
-pub async fn index(uri: axum::http::Uri, headers: HeaderMap) -> Response {
-    let data = PageData::from_headers(&headers);
-    let cache_control = if uri.path() == "/settings" || data.has_language_preference() {
-        "private, no-store"
-    } else {
-        "public, max-age=0, s-maxage=60, stale-while-revalidate=30"
-    };
-    let html = crate::pages::render_page(data, uri.path()).await;
-    let mut response = Html(html).into_response();
-    let headers_mut = response.headers_mut();
-    headers_mut.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
-    headers_mut.insert(
-        VARY,
-        HeaderValue::from_static("Cookie, Accept-Language, Accept-Encoding"),
-    );
-    response
-}
-
-pub async fn set_language(
-    headers: HeaderMap,
-    Form(input): Form<HashMap<String, String>>,
-) -> Response {
-    let (value, max_age) = match input.get("language").map(String::as_str) {
-        Some(language @ ("ja" | "en")) => (language, 31_536_000),
-        Some("system") => ("", 0),
-        _ => return StatusCode::BAD_REQUEST.into_response(),
-    };
-    let loopback = headers
-        .get("host")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|host| host.parse::<axum::http::uri::Authority>().ok())
-        .is_some_and(|authority| matches!(authority.host(), "localhost" | "127.0.0.1" | "[::1]"));
-    let https = headers
-        .get("x-forwarded-proto")
-        .is_some_and(|value| value == "https");
-    let secure = if loopback && !https { "" } else { "; Secure" };
-    let cookie = format!(
-        "{LANGUAGE_COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
-    );
-    let mut response = Redirect::to("/settings").into_response();
-    response.headers_mut().insert(
-        SET_COOKIE,
-        HeaderValue::from_str(&cookie).expect("valid language cookie"),
-    );
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-pub async fn redirect(uri: axum::http::Uri) -> Response {
-    if uri.path() == "/assets/app" || uri.path().starts_with("/assets/app/") {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    Redirect::permanent("/").into_response()
 }
 
 pub async fn styles() -> impl IntoResponse {
@@ -217,7 +128,7 @@ pub async fn favicon_by_id(
         return response;
     }
 
-    let href = link_id.href();
+    let href = crate::links::find(link_id).href;
     let fetch = tokio::task::spawn_blocking(move || fetch_best_icon(href));
     let image = tokio::time::timeout(FAVICON_FETCH_TIMEOUT, fetch)
         .await
@@ -260,15 +171,24 @@ fn cached_favicon(
     ))
 }
 
-fn insert_if_missing(headers: &mut HeaderMap, name: &str, value: &str) {
-    if headers.contains_key(name) {
-        return;
+pub async fn misskey_emoji(
+    axum::extract::Path(name): axum::extract::Path<String>,
+) -> axum::response::Response {
+    use axum::{
+        http::{StatusCode, header},
+        response::IntoResponse,
+    };
+
+    let name = name.split_once('.').map_or(name.as_str(), |(name, _)| name);
+    match crate::services::misskey::emoji_image(name).await {
+        Some((mime, bytes)) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "public, max-age=3600"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
-    let Ok(name) = HeaderName::from_lowercase(name.as_bytes()) else {
-        return;
-    };
-    let Ok(value) = HeaderValue::from_str(value) else {
-        return;
-    };
-    headers.insert(name, value);
 }

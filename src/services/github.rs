@@ -1,20 +1,32 @@
-use std::{
-    sync::OnceLock,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-use axum::{
-    Json,
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
-};
-use serde_json::{Value, json};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
+
+#[derive(Deserialize, Serialize)]
+pub struct Repository {
+    pub id: u64,
+    pub name: String,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    #[serde(rename(deserialize = "html_url", serialize = "url"))]
+    pub url: String,
+    #[serde(rename(deserialize = "stargazers_count", serialize = "stars"))]
+    pub stars: u64,
+}
+
+pub struct Repositories {
+    pub entries: Arc<[Repository]>,
+    pub fetched_at: u64,
+    pub stale: bool,
+}
 
 struct Cached {
     at: Instant,
     timestamp: u64,
-    data: Value,
+    data: Arc<[Repository]>,
 }
 
 #[derive(Default)]
@@ -27,23 +39,19 @@ static CACHE: Mutex<CacheSlot> = Mutex::const_new(CacheSlot {
     content: None,
     retry_after: None,
 });
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 
-pub async fn api() -> Response {
-    match load().await {
-        Some(result) => Json(result).into_response(),
-        None => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            [(header::RETRY_AFTER, "30")],
-        )
-            .into_response(),
-    }
+const FRESH_FOR: Duration = Duration::from_secs(600);
+
+pub(crate) fn cached() -> Option<Repositories> {
+    let cache = CACHE.try_lock().ok()?;
+    let entry = cache.content.as_ref()?;
+    (entry.at.elapsed() < FRESH_FOR).then(|| cached_result(entry, false))
 }
 
-pub async fn load() -> Option<Value> {
+pub async fn load() -> Option<Repositories> {
     let mut slot = CACHE.lock().await;
     if let Some(entry) = &slot.content
-        && entry.at.elapsed() < Duration::from_secs(600)
+        && entry.at.elapsed() < FRESH_FOR
     {
         return Some(cached_result(entry, false));
     }
@@ -58,7 +66,7 @@ pub async fn load() -> Option<Value> {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs(),
-                data,
+                data: data.into(),
             };
             let result = cached_result(&entry, false);
             slot.content = Some(entry);
@@ -75,12 +83,16 @@ pub async fn load() -> Option<Value> {
     None
 }
 
-fn cached_result(entry: &Cached, stale: bool) -> Value {
-    json!({ "data": entry.data, "fetchedAt": entry.timestamp, "stale": stale })
+fn cached_result(entry: &Cached, stale: bool) -> Repositories {
+    Repositories {
+        entries: Arc::clone(&entry.data),
+        fetched_at: entry.timestamp,
+        stale,
+    }
 }
 
-async fn fetch_repositories() -> Option<Value> {
-    let client = CLIENT.get_or_init(reqwest::Client::new);
+async fn fetch_repositories() -> Option<Vec<Repository>> {
+    let client = crate::services::http();
     let token = std::env::var("GITHUB_TOKEN").ok();
     let repos = tokio::time::timeout(Duration::from_secs(8), async {
         let mut repos = Vec::new();
@@ -92,7 +104,7 @@ async fn fetch_repositories() -> Option<Value> {
             if let Some(token) = &token {
                 request = request.bearer_auth(token);
             }
-            let batch: Vec<Value> = request.send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
+            let batch: Vec<Repository> = request.send().await.ok()?.error_for_status().ok()?.json().await.ok()?;
             let last = batch.len() < 100;
             repos.extend(batch);
             if last {
@@ -104,11 +116,44 @@ async fn fetch_repositories() -> Option<Value> {
     .await
     .ok()??;
     let mut repos = repos;
-    repos.sort_by_key(|repo| {
-        std::cmp::Reverse(repo["stargazers_count"].as_u64().unwrap_or_default())
-    });
-    Some(Value::Array(repos.into_iter().take(20).map(|repo| json!({
-        "id": repo["id"], "name": repo["name"], "description": repo["description"],
-        "language": repo["language"], "url": repo["html_url"], "stars": repo["stargazers_count"]
-    })).collect()))
+    repos.sort_by_key(|repo| std::cmp::Reverse(repo.stars));
+    repos.truncate(20);
+    Some(repos)
+}
+
+pub(super) async fn activity() -> Option<super::heatmap::Days> {
+    use super::heatmap::{Day, Days};
+    use scraper::{Html, Selector};
+
+    let markup = super::http()
+        .get("https://github.com/users/sopisoft/contributions")
+        .header("User-Agent", "sopi.dev")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+    let cells = Selector::parse("td.ContributionCalendar-day[data-date][data-level]").ok()?;
+    let days: Days = Html::parse_fragment(&markup)
+        .select(&cells)
+        .filter_map(|cell| {
+            let date = cell.attr("data-date")?;
+            chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+            let level = cell.attr("data-level")?.parse().ok()?;
+            (level <= 4).then(|| {
+                (
+                    date.to_owned(),
+                    Day {
+                        level,
+                        records: None,
+                    },
+                )
+            })
+        })
+        .collect();
+    (!days.is_empty()).then_some(days)
 }

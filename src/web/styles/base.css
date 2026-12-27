@@ -125,3 +125,27 @@ a {
     transition: none !important;
   }
 }
+
+.page-loading {
+  margin-block: 1.25rem;
+}
+.page-skeleton {
+  display: grid;
+  gap: 0.8rem;
+  width: min(100%, 38rem);
+}
+.page-skeleton div {
+  height: 1rem;
+  border-radius: 0.4rem;
+  background: var(--line);
+}
+.page-skeleton div:nth-child(2) {
+  width: 80%;
+}
+.page-skeleton div:nth-child(3) {
+  width: 60%;
+}
+.page-load-error {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
