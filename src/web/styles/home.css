@@ -1,0 +1,127 @@
+.hero {
+  isolation: isolate;
+  min-height: clamp(19rem, 35vw, 30rem);
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr;
+}
+.hero-copy {
+  z-index: 1;
+  padding-block: 3rem;
+}
+.hero h1 {
+  margin: 0 0 1rem -0.07em;
+  font-size: clamp(6rem, 16vw, 14rem);
+  font-weight: 700;
+  line-height: 0.83;
+  letter-spacing: -0.085em;
+}
+.hero h1 span {
+  color: var(--ink);
+}
+
+.links-section {
+  border-top: 1px solid var(--line);
+  padding-block: clamp(2rem, 5vw, 4rem) clamp(3rem, 7vw, 6rem);
+}
+.links-section h2 {
+  font-size: clamp(2.5rem, 6vw, 5rem);
+  line-height: 1;
+  margin: 0 0 1.4rem;
+  letter-spacing: -0.075em;
+}
+.link-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.link-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(1.5rem, 5vw, 5rem);
+}
+.service-row {
+  display: grid;
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+.service-card {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 44px;
+  align-items: start;
+  gap: 1rem;
+  min-height: 8rem;
+  padding: 1.25rem 0.4rem;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+.service-card:hover strong {
+  text-decoration: underline;
+}
+.service-card img {
+  border-radius: 5px;
+  margin-top: 0.15rem;
+  object-fit: contain;
+}
+.service-card strong {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.service-card p,
+.service-card small,
+.site-footer small {
+  color: var(--muted);
+}
+.service-card p {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+}
+.arrow {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+  transition: translate 160ms ease;
+}
+.service-card:hover .arrow {
+  translate: 0.25rem;
+}
+
+.service-external {
+  position: absolute;
+  right: 0.4rem;
+  top: calc(1.25rem + 44px);
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 0.4rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.service-external:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+}
+@media (max-width: 650px) {
+  .site-header,
+  .site-footer {
+    min-height: 4rem;
+  }
+  .hero {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .hero-copy {
+    padding-block: 3.75rem;
+  }
+
+  .link-grid {
+    grid-template-columns: 1fr;
+  }
+  .service-card {
+    min-height: 8rem;
+  }
+}

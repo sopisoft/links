@@ -1,0 +1,217 @@
+.back,
+.external {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 44px;
+  font-weight: 500;
+}
+.back:hover,
+.external:hover {
+  color: var(--ink);
+}
+
+.detail {
+  max-width: 52rem;
+  padding-block: clamp(1.75rem, 6vw, 5rem);
+  view-transition-name: page-detail;
+}
+.activity,
+.repositories {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+.activity h2,
+.repositories h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+.repository-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.repository-grid li {
+  display: grid;
+}
+.repository-card {
+  display: grid;
+  grid-template-areas: "name arrow" "summary summary" "meta meta";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(2.8em, 1fr) auto;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.repository-card strong {
+  grid-area: name;
+}
+.repository-arrow {
+  grid-area: arrow;
+}
+.repository-card p {
+  grid-area: summary;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.repository-card small {
+  grid-area: meta;
+  color: var(--muted);
+}
+.repository-card:hover {
+  border-color: var(--ink);
+}
+.repository-card:hover strong {
+  text-decoration: underline;
+}
+@media (max-width: 540px) {
+  .repository-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.theme-choices {
+  border: 0;
+  padding: 0;
+}
+.theme-choices label {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  min-height: 44px;
+}
+.theme-choices input {
+  accent-color: var(--ink);
+}
+
+.detail h1 {
+  font-size: clamp(2.5rem, 6vw, 5rem);
+  line-height: 1;
+  margin: 1.25rem 0 1.4rem;
+  letter-spacing: -0.075em;
+}
+.handle,
+.notice {
+  color: var(--muted);
+}
+.repository-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.service-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+.service-stats dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.service-stats dd {
+  margin: 0.25rem 0 0;
+  font-size: clamp(1.25rem, 4vw, 2rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.misskey-notes {
+  border-top: 1px solid var(--line);
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+}
+.misskey-note-list {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.misskey-note {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0 clamp(0.8rem, 2.5vw, 1.25rem) 1rem;
+}
+.misskey-note-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.misskey-note-header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.misskey-note time {
+  font-variant-numeric: tabular-nums;
+}
+.misskey-note > :last-child {
+  margin-bottom: 0;
+}
+.misskey-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mfm-emoji {
+  display: inline-block;
+  height: 1.45em;
+  width: auto;
+  max-width: 6em;
+  vertical-align: -0.36em;
+  object-fit: contain;
+}
+.mfm-center {
+  text-align: center;
+}
+.misskey-text pre {
+  overflow: auto;
+}
+
+.annict-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.language-choices {
+  margin-top: 2rem;
+}
+.language-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.language-choices button {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.language-choices button:hover {
+  border-color: var(--ink);
+}
+
+.language-choices button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}

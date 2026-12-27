@@ -1,3 +1,5 @@
+use axum::http::{HeaderMap, header};
+
 use crate::links::LinkId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,10 +17,25 @@ impl Lang {
     }
 }
 
-pub const fn title(lang: Lang) -> &'static str {
-    match lang {
-        Lang::En | Lang::Ja => "sopi link tree",
-    }
+pub const LANGUAGE_COOKIE: &str = "sopi_lang";
+
+pub fn preferred_language(headers: &HeaderMap) -> Option<Lang> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .find_map(|(name, value)| {
+            if name != LANGUAGE_COOKIE {
+                return None;
+            }
+            match value {
+                "ja" => Some(Lang::Ja),
+                "en" => Some(Lang::En),
+                _ => None,
+            }
+        })
 }
 
 pub const fn description(lang: Lang, id: LinkId) -> &'static str {

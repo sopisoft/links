@@ -1,23 +1,24 @@
-use crate::assets::{ICON_SIZE, ICON_SVG, OGP_HEIGHT, OGP_SVG, OGP_WIDTH};
-use crate::icons::fetch_best_icon;
-use crate::images::{
+use crate::links::LinkId;
+use crate::media::assets::{ICON_SIZE, OGP_HEIGHT, OGP_WIDTH};
+use crate::media::icons::fetch_best_icon;
+use crate::media::images::{
     CachedImage, ImageKind, ext_to_kind, render_icon_image, render_ogp_image, resize_square,
     respond_image_with_cache,
 };
-use crate::links::LinkId;
-use crate::page::{PageData, styles_css};
-use crate::state::AppState;
-use axum::Extension;
+use crate::media::state::AppState;
+use crate::pages::{PageData, i18n::LANGUAGE_COOKIE, styles_css};
 use axum::body::Body;
 use axum::extract::Path;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderName, VARY};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderName, SET_COOKIE, VARY};
 use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use std::sync::Arc;
+use axum::{Extension, Form};
 use std::time::{Duration, Instant};
+use std::{collections::HashMap, sync::Arc};
 const FAVICON_FETCH_TIMEOUT: Duration = Duration::from_secs(6);
 const ICON_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
+const SITE_FAVICON_CACHE_CONTROL: &str = "public, max-age=86400, stale-while-revalidate=3600";
 const DEFAULT_CACHE_CONTROL: &str = "public, max-age=86400";
 
 fn cache_headers(content_type: &'static str, cache_control: &'static str) -> HeaderMap {
@@ -36,7 +37,7 @@ pub async fn security_headers(request: Request<Body>, next: Next) -> Response {
         headers,
         "content-security-policy",
         format!(
-            "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'self'; script-src 'self' '{nonce}';",
+            "default-src 'none'; form-action 'self'; connect-src 'self'; img-src 'self' https://s4.anilist.co; style-src 'self'; font-src 'self'; script-src 'self' '{nonce}';",
             nonce = nonce
         )
         .as_str(),
@@ -58,23 +59,60 @@ pub async fn security_headers(request: Request<Body>, next: Next) -> Response {
     response
 }
 
-pub async fn index(headers: HeaderMap) -> Response {
+pub async fn index(uri: axum::http::Uri, headers: HeaderMap) -> Response {
     let data = PageData::from_headers(&headers);
-    let html = crate::page::render_page(data);
+    let cache_control = if uri.path() == "/settings" || data.has_language_preference() {
+        "private, no-store"
+    } else {
+        "public, max-age=0, s-maxage=60, stale-while-revalidate=30"
+    };
+    let html = crate::pages::render_page(data, uri.path()).await;
     let mut response = Html(html).into_response();
     let headers_mut = response.headers_mut();
-    headers_mut.insert(
-        CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=0, s-maxage=60, stale-while-revalidate=30"),
-    );
+    headers_mut.insert(CACHE_CONTROL, HeaderValue::from_static(cache_control));
     headers_mut.insert(
         VARY,
-        HeaderValue::from_static("Accept-Language, Accept-Encoding"),
+        HeaderValue::from_static("Cookie, Accept-Language, Accept-Encoding"),
     );
     response
 }
 
-pub async fn redirect() -> impl IntoResponse {
+pub async fn set_language(
+    headers: HeaderMap,
+    Form(input): Form<HashMap<String, String>>,
+) -> Response {
+    let (value, max_age) = match input.get("language").map(String::as_str) {
+        Some(language @ ("ja" | "en")) => (language, 31_536_000),
+        Some("system") => ("", 0),
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let loopback = headers
+        .get("host")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|host| host.parse::<axum::http::uri::Authority>().ok())
+        .is_some_and(|authority| matches!(authority.host(), "localhost" | "127.0.0.1" | "[::1]"));
+    let https = headers
+        .get("x-forwarded-proto")
+        .is_some_and(|value| value == "https");
+    let secure = if loopback && !https { "" } else { "; Secure" };
+    let cookie = format!(
+        "{LANGUAGE_COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+    );
+    let mut response = Redirect::to("/settings").into_response();
+    response.headers_mut().insert(
+        SET_COOKIE,
+        HeaderValue::from_str(&cookie).expect("valid language cookie"),
+    );
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+pub async fn redirect(uri: axum::http::Uri) -> Response {
+    if uri.path() == "/assets/app" || uri.path().starts_with("/assets/app/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     Redirect::permanent("/").into_response()
 }
 
@@ -90,13 +128,16 @@ pub async fn robots() -> impl IntoResponse {
 }
 
 pub async fn icon_svg() -> impl IntoResponse {
-    (cache_headers("image/svg+xml", ICON_CACHE_CONTROL), ICON_SVG)
+    (
+        cache_headers("image/svg+xml", ICON_CACHE_CONTROL),
+        crate::media::assets::icon_svg(),
+    )
 }
 
 pub async fn ogp_svg() -> impl IntoResponse {
     (
         cache_headers("image/svg+xml", DEFAULT_CACHE_CONTROL),
-        OGP_SVG,
+        crate::media::assets::ogp_svg(),
     )
 }
 
@@ -215,7 +256,7 @@ fn cached_favicon(
     Some(respond_image_with_cache(
         headers,
         encoded,
-        ICON_CACHE_CONTROL,
+        SITE_FAVICON_CACHE_CONTROL,
     ))
 }
 

@@ -1,0 +1,127 @@
+@view-transition {
+  navigation: auto;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #fff;
+  --ink: #171717;
+  --muted: #555;
+  --line: #d8d8d8;
+
+  --gutter: clamp(1.25rem, 5vw, 5rem);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #171717;
+  --ink: #f5f5f5;
+  --muted: #bbb;
+  --line: #484848;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #171717;
+    --ink: #f5f5f5;
+    --muted: #bbb;
+    --line: #484848;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--paper);
+}
+body {
+  margin: 0 auto;
+  min-height: 100svh;
+  max-width: 90rem;
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--gutter);
+  color: var(--ink);
+  font:
+    400 1rem/1.55 "Geist Sans",
+    "Noto Sans JP",
+    system-ui,
+    sans-serif;
+}
+main {
+  flex: 1;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.23em;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+.site-header,
+.site-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-height: 5rem;
+}
+.site-header {
+  border-bottom: 1px solid var(--line);
+  view-transition-name: site-header;
+}
+.site-footer {
+  border-top: 1px solid var(--line);
+}
+.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(0.75rem, 3vw, 2.5rem);
+}
+.site-header a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.site-header nav a {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.site-header nav a:hover,
+.site-header nav [aria-current] {
+  color: var(--ink);
+}
+.brand {
+  font-weight: 700;
+  letter-spacing: -0.065em;
+  font-size: 1.3rem;
+  text-decoration: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(page-detail) {
+  animation-duration: 220ms;
+}
+::view-transition-old(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(site-header) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

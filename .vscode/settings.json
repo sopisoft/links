@@ -2,8 +2,8 @@
   "editor.formatOnSave": true,
   "editor.formatOnPaste": true,
   "editor.defaultFormatter": "oxc.oxc-vscode",
+  "oxc.fmt.configPath": ".oxfmtrc.json",
   "typescript.autoClosingTags": true,
-  "typescript.check.npmIsInstalled": true,
   "typescript.format.enable": false,
   "typescript.referencesCodeLens.enabled": true,
   "typescript.tsdk": "node_modules/typescript/lib",
@@ -17,4 +17,7 @@
   "[toml]": {
     "editor.defaultFormatter": "tombi-toml.tombi"
   },
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer"
+  }
 }

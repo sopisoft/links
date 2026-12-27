@@ -1,7 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use crate::assets::{ICON_SVG, OGP_SVG};
+use crate::media::assets::{icon_svg, ogp_svg};
 use axum::body::{Body, Bytes};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -13,7 +13,7 @@ use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
 use image::{ColorType, DynamicImage, ImageEncoder, Rgba, RgbaImage};
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::Options;
+use resvg::usvg::{Options, Resolvers};
 
 #[derive(Clone)]
 pub struct EncodedImage {
@@ -107,21 +107,20 @@ pub fn resize_square(image: RgbaImage, size: u32) -> RgbaImage {
 }
 
 pub fn render_icon_image(size: u32) -> RgbaImage {
-    render_svg(ICON_SVG, size, size).unwrap()
+    render_svg(&icon_svg(), size, size).unwrap()
 }
 
 pub fn render_ogp_image(width: u32, height: u32) -> RgbaImage {
-    render_svg(OGP_SVG, width, height).unwrap()
+    render_svg(&ogp_svg(), width, height).unwrap()
 }
 
 fn render_svg(svg: &str, width: u32, height: u32) -> Option<RgbaImage> {
     if width == 0 || height == 0 {
         return None;
     }
-    let mut opt = Options::default();
-    opt.fontdb_mut().load_system_fonts();
+    let opt = Options::default();
     let svg_bytes = svg.as_bytes();
-    let rtree = resvg::usvg::Tree::from_data(svg_bytes, &opt).ok()?;
+    let rtree = resvg::usvg::Tree::from_data(svg_bytes, &opt, &Resolvers::default()).ok()?;
     let target_size = rtree.size();
     let mut pixmap = Pixmap::new(width, height)?;
     let sx = (width as f32) / target_size.width();

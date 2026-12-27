@@ -1,3 +1,8 @@
 .vscode
 .git
 target
+
+node_modules
+dist
+
+.env

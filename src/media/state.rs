@@ -2,10 +2,10 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::images::CachedImage;
 use crate::links::LinkId;
+use crate::media::images::CachedImage;
 
-const FAVICON_TTL: Duration = Duration::from_secs(60 * 60 * 24 * 7);
+const FAVICON_TTL: Duration = Duration::from_secs(60 * 60 * 24);
 
 pub struct AppState {
     pub favicons: Mutex<FaviconCache>,

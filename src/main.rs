@@ -1,11 +1,11 @@
-mod assets;
-mod i18n;
-mod icons;
-mod images;
+mod frontend {
+    include!(concat!(env!("OUT_DIR"), "/frontend.rs"));
+}
 mod links;
-mod page;
-mod routes;
-mod state;
+mod media;
+mod pages;
+mod server;
+mod services;
 
 use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -18,13 +18,14 @@ use axum::routing::get;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::NotForContentType;
 
-use crate::state::AppState;
+use crate::{media::state::AppState, server::routes};
 
 #[tokio::main]
 async fn main() {
     let state = Arc::new(AppState::default());
-    let router = Router::new()
-        .route("/", get(routes::index))
+    let router = server::router(Router::new())
+        .merge(server::api_router())
+        .route("/assets/app/{name}", get(server::asset))
         .route("/assets/styles.css", get(routes::styles))
         .route("/robots.txt", get(routes::robots))
         .route("/icon.svg", get(routes::icon_svg))
@@ -33,7 +34,7 @@ async fn main() {
         .route("/icon.{ext}", get(routes::icon_raster))
         .route("/ogp.{ext}", get(routes::ogp_raster))
         .route("/img/{id}", get(routes::favicon_by_id))
-        .route("/{*any}", get(routes::redirect))
+        .fallback(routes::redirect)
         .layer(Extension(state))
         .layer(middleware::from_fn(routes::security_headers))
         .layer(CompressionLayer::new().compress_when(NotForContentType::IMAGES));

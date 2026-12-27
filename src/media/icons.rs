@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use reqwest::blocking::Client;
 
-use crate::images::to_rgba;
+use crate::media::images::to_rgba;
 
 const MAX_ICON_BYTES: usize = 1_500_000;
 const MAX_HTML_BYTES: usize = 512_000;
