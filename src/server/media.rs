@@ -13,8 +13,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-const FAVICON_FETCH_TIMEOUT: Duration = Duration::from_secs(6);
+use std::time::Instant;
 const ICON_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 const SITE_FAVICON_CACHE_CONTROL: &str = "public, max-age=86400, stale-while-revalidate=3600";
 const DEFAULT_CACHE_CONTROL: &str = "public, max-age=86400";
@@ -129,17 +128,14 @@ pub async fn favicon_by_id(
     }
 
     let href = crate::links::find(link_id).href;
-    let fetch = tokio::task::spawn_blocking(move || fetch_best_icon(href));
-    let image = tokio::time::timeout(FAVICON_FETCH_TIMEOUT, fetch)
+    let image = fetch_best_icon(href, ICON_SIZE / 2)
         .await
-        .ok()
-        .and_then(Result::ok)
-        .flatten()
         .map(|image| resize_square(image, ICON_SIZE / 2));
     let Some(image) = image else {
         return StatusCode::NOT_FOUND.into_response();
     };
 
+    let now = Instant::now();
     let mut cache = state
         .favicons
         .lock()
