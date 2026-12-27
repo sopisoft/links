@@ -111,7 +111,7 @@ pub fn render_icon_image(size: u32) -> RgbaImage {
 }
 
 pub fn render_ogp_image(width: u32, height: u32) -> RgbaImage {
-    render_svg(&ogp_svg(), width, height).unwrap()
+    render_svg(ogp_svg(), width, height).unwrap()
 }
 
 fn render_svg(svg: &str, width: u32, height: u32) -> Option<RgbaImage> {

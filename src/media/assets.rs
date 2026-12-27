@@ -13,8 +13,8 @@ pub fn icon_svg() -> String {
     )
 }
 
-pub fn ogp_svg() -> String {
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="sopi.dev"><rect width="1200" height="630" rx="48" fill="#171717"/><g transform="translate(408 123) scale(3)">{WORDMARK}</g></svg>"##
-    )
+pub const OGP_PATH: &str = "/ogp.png?v=2";
+
+pub fn ogp_svg() -> &'static str {
+    include_str!("ogp.svg")
 }

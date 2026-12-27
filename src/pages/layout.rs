@@ -57,11 +57,16 @@ fn page_head(page_title: &str, og_image: &str) -> Html {
         meta property="og:title" content=(page_title);
         meta property="og:description" content=(page_title);
         meta property="og:image" content=(og_image);
+        meta property="og:image:type" content="image/png";
+        meta property="og:image:width" content=(crate::media::assets::OGP_WIDTH);
+        meta property="og:image:height" content=(crate::media::assets::OGP_HEIGHT);
+        meta property="og:image:alt" content="sopi.dev — Links";
         meta property="og:type" content="website";
         meta name="twitter:card" content="summary_large_image";
         meta name="twitter:title" content=(page_title);
         meta name="twitter:description" content=(page_title);
         meta name="twitter:image" content=(og_image);
+        meta name="twitter:image:alt" content="sopi.dev — Links";
         link rel="icon" type="image/png" href="/icon.png";
         link rel="apple-touch-icon" href="/icon.png";
         @if let Some(entry) = crate::server::assets::ENTRY {

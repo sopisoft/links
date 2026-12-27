@@ -74,8 +74,8 @@ fn og_image_from_headers(headers: &HeaderMap) -> String {
         .filter(|value| *value == "http" || *value == "https")
         .unwrap_or("https");
     match host {
-        Some(host) => format!("{proto}://{host}/ogp.png"),
-        None => "/ogp.png".to_string(),
+        Some(host) => format!("{proto}://{host}{}", crate::media::assets::OGP_PATH),
+        None => crate::media::assets::OGP_PATH.to_string(),
     }
 }
 
@@ -103,7 +103,7 @@ mod tests {
         headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
         assert_eq!(
             og_image_from_headers(&headers),
-            "http://example.com/ogp.png"
+            "http://example.com/ogp.png?v=2"
         );
     }
 }
