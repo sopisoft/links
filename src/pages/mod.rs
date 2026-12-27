@@ -103,7 +103,7 @@ mod tests {
         headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
         assert_eq!(
             og_image_from_headers(&headers),
-            "http://example.com/ogp.png?v=2"
+            "http://example.com/ogp.png"
         );
     }
 }

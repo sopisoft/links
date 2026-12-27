@@ -13,7 +13,7 @@ pub fn icon_svg() -> String {
     )
 }
 
-pub const OGP_PATH: &str = "/ogp.png?v=2";
+pub const OGP_PATH: &str = "/ogp.png";
 
 pub fn ogp_svg() -> &'static str {
     include_str!("ogp.svg")
