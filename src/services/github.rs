@@ -1,9 +1,9 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use std::sync::Arc;
 
+use super::cache::Cache;
 use serde::{Deserialize, Serialize};
-use tokio::sync::Mutex;
 
 #[derive(Deserialize, Serialize)]
 pub struct Repository {
@@ -11,9 +11,9 @@ pub struct Repository {
     pub name: String,
     pub description: Option<String>,
     pub language: Option<String>,
-    #[serde(rename(deserialize = "html_url", serialize = "url"))]
+    #[serde(alias = "html_url")]
     pub url: String,
-    #[serde(rename(deserialize = "stargazers_count", serialize = "stars"))]
+    #[serde(alias = "stargazers_count")]
     pub stars: u64,
 }
 
@@ -23,70 +23,25 @@ pub struct Repositories {
     pub stale: bool,
 }
 
-struct Cached {
-    at: Instant,
-    timestamp: u64,
-    data: Arc<[Repository]>,
-}
-
-#[derive(Default)]
-struct CacheSlot {
-    content: Option<Cached>,
-    retry_after: Option<Instant>,
-}
-
-static CACHE: Mutex<CacheSlot> = Mutex::const_new(CacheSlot {
-    content: None,
-    retry_after: None,
-});
-
-const FRESH_FOR: Duration = Duration::from_secs(600);
+pub(super) static CACHE: Cache<Arc<[Repository]>> =
+    Cache::new("github-repositories", Duration::from_secs(3600));
 
 pub(crate) fn cached() -> Option<Repositories> {
-    let cache = CACHE.try_lock().ok()?;
-    let entry = cache.content.as_ref()?;
-    (entry.at.elapsed() < FRESH_FOR).then(|| cached_result(entry, false))
+    CACHE.cached().map(repositories)
 }
 
 pub async fn load() -> Option<Repositories> {
-    let mut slot = CACHE.lock().await;
-    if let Some(entry) = &slot.content
-        && entry.at.elapsed() < FRESH_FOR
-    {
-        return Some(cached_result(entry, false));
-    }
-    if slot
-        .retry_after
-        .is_none_or(|deadline| deadline <= Instant::now())
-    {
-        if let Some(data) = fetch_repositories().await {
-            let entry = Cached {
-                at: Instant::now(),
-                timestamp: std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs(),
-                data: data.into(),
-            };
-            let result = cached_result(&entry, false);
-            slot.content = Some(entry);
-            slot.retry_after = None;
-            return Some(result);
-        }
-        slot.retry_after = Some(Instant::now() + Duration::from_secs(30));
-    }
-    if let Some(entry) = &slot.content
-        && entry.at.elapsed() < Duration::from_secs(86_400)
-    {
-        return Some(cached_result(entry, true));
-    }
-    None
+    CACHE.load(fetch()).await.map(repositories)
 }
 
-fn cached_result(entry: &Cached, stale: bool) -> Repositories {
+pub(super) async fn fetch() -> Option<Arc<[Repository]>> {
+    fetch_repositories().await.map(Into::into)
+}
+
+fn repositories((entries, fetched_at, stale): (Arc<[Repository]>, u64, bool)) -> Repositories {
     Repositories {
-        entries: Arc::clone(&entry.data),
-        fetched_at: entry.timestamp,
+        entries,
+        fetched_at,
         stale,
     }
 }
@@ -156,4 +111,23 @@ pub(super) async fn activity() -> Option<super::heatmap::Days> {
         })
         .collect();
     (!days.is_empty()).then_some(days)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn github_response_can_be_restored_from_cached_json() {
+        let response = serde_json::json!({
+            "id": 1, "name": "test", "html_url": "https://github.com/sopisoft/test",
+            "stargazers_count": 3
+        });
+        let repository: Repository = serde_json::from_value(response).unwrap();
+        let saved = serde_json::to_value(repository).unwrap();
+        assert_eq!(saved["stars"], 3);
+        let restored: Repository = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.url, "https://github.com/sopisoft/test");
+        assert_eq!(restored.stars, 3);
+    }
 }

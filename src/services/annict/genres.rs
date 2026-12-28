@@ -1,22 +1,23 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
+use crate::services::cache::Cache;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
 
 use super::library;
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Genre {
     pub name: String,
     pub count: usize,
     pub works: Vec<Preview>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Preview {
     pub id: u64,
     pub title: String,
@@ -24,46 +25,22 @@ pub struct Preview {
     pub cover_2x: Option<String>,
 }
 
-#[derive(Default)]
-struct Cache {
-    entry: Option<(Instant, Arc<[Genre]>)>,
-    retry_after: Option<Instant>,
-}
-
-static CACHE: Mutex<Cache> = Mutex::const_new(Cache {
-    entry: None,
-    retry_after: None,
-});
-
-const FRESH_FOR: Duration = Duration::from_secs(3600);
+pub(in crate::services) static CACHE: Cache<Arc<[Genre]>> =
+    Cache::new("annict-genres", Duration::from_secs(21600));
 
 pub(crate) fn cached() -> Option<Arc<[Genre]>> {
-    let cache = CACHE.try_lock().ok()?;
-    let (time, data) = cache.entry.as_ref()?;
-    (time.elapsed() < FRESH_FOR).then(|| Arc::clone(data))
+    CACHE.cached().map(|(data, _, _)| data)
 }
 
 pub async fn load() -> Option<Arc<[Genre]>> {
-    let mut cache = CACHE.lock().await;
-    let now = Instant::now();
-    let fresh = cache
-        .entry
-        .as_ref()
-        .is_some_and(|(time, _)| time.elapsed() < FRESH_FOR);
-    if !fresh && cache.retry_after.is_none_or(|deadline| deadline <= now) {
-        let client = crate::services::http();
-        if let Ok(Some(data)) = tokio::time::timeout(Duration::from_secs(35), fetch(client)).await {
-            cache.entry = Some((Instant::now(), data.into()));
-            cache.retry_after = None;
-        } else {
-            cache.retry_after = Some(Instant::now() + Duration::from_secs(300));
-        }
-    }
-    let (time, data) = cache.entry.as_ref()?;
-    if time.elapsed() >= Duration::from_secs(86_400) {
-        return None;
-    }
-    Some(Arc::clone(data))
+    CACHE.load(fetch_snapshot()).await.map(|(data, _, _)| data)
+}
+
+pub(in crate::services) async fn fetch_snapshot() -> Option<Arc<[Genre]>> {
+    let data = tokio::time::timeout(Duration::from_secs(35), fetch(crate::services::http()))
+        .await
+        .ok()??;
+    Some(data.into())
 }
 
 async fn fetch(client: &reqwest::Client) -> Option<Vec<Genre>> {

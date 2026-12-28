@@ -30,10 +30,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && CC=musl-gcc cargo build --release --locked --target "$rust_target" \
     && cp "target/$rust_target/release/links" /links
 
+RUN mkdir /service-cache && touch /service-cache/.keep
+
 FROM scratch
 COPY --from=build /links /links
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-ENV PORT=3000 IP=0.0.0.0
+COPY --from=build --chown=65532:65532 /service-cache /service-cache
+ENV PORT=3000 IP=0.0.0.0 SERVICE_CACHE_DIR=/service-cache
 USER 65532:65532
 EXPOSE 3000
 ENTRYPOINT ["/links"]

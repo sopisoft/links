@@ -56,7 +56,7 @@ pub fn cached_activity(link: &Link, lang: Lang) -> Option<Html> {
         LinkId::Misskey => {
             let activity =
                 calendar::render(Source::Misskey, heatmap::cached(Source::Misskey)?, lang);
-            let notes = misskey::render(misskey_data::cached()?, lang);
+            let notes = misskey::render(Some(misskey_data::cached()?), lang);
             Some(html! {
                 (activity)
                 (notes)

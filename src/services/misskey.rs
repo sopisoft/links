@@ -5,13 +5,14 @@ use std::time::SystemTime;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::OnceLock,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
+use super::cache::Cache;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Profile {
     pub id: String,
     pub name: Option<String>,
@@ -20,7 +21,7 @@ pub struct Profile {
     pub emojis: BTreeMap<String, Emoji>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Emoji {
     url: String,
 }
@@ -41,7 +42,7 @@ impl Emoji {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Note {
     pub id: String,
     pub date: String,
@@ -49,29 +50,25 @@ pub struct Note {
     pub warning: Option<String>,
 }
 
-static CACHE: Mutex<Option<(Instant, Option<Profile>)>> = Mutex::const_new(None);
+pub(super) static CACHE: Cache<Profile> = Cache::new("misskey-profile", Duration::from_secs(1800));
 
-fn cache_duration(profile: &Option<Profile>) -> Duration {
-    Duration::from_secs(if profile.is_some() { 300 } else { 60 })
-}
-
-pub(crate) fn cached() -> Option<Option<Profile>> {
-    let cache = CACHE.try_lock().ok()?;
-    let (time, profile) = cache.as_ref()?;
-    (time.elapsed() < cache_duration(profile)).then(|| profile.clone())
+pub(crate) fn cached() -> Option<Profile> {
+    CACHE.cached().map(|(profile, _, _)| profile)
 }
 
 pub async fn load() -> Option<Profile> {
-    let mut cache = CACHE.lock().await;
-    if let Some((time, profile)) = cache.as_ref()
-        && time.elapsed() < cache_duration(profile)
-    {
-        return profile.clone();
+    CACHE
+        .load(fetch_profile())
+        .await
+        .map(|(profile, _, _)| profile)
+}
+
+pub(super) async fn fetch_profile() -> Option<Profile> {
+    let profile = fetch(super::http()).await?;
+    if profile.notes.is_none() && cached().is_some_and(|previous| previous.notes.is_some()) {
+        return None;
     }
-    let client = crate::services::http();
-    let profile = fetch(client).await;
-    *cache = Some((Instant::now(), profile.clone()));
-    profile
+    Some(profile)
 }
 
 async fn fetch(client: &reqwest::Client) -> Option<Profile> {

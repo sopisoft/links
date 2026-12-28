@@ -1,15 +1,11 @@
-use std::{
-    collections::BTreeMap,
-    time::{Duration, Instant},
-};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, time::Duration};
 
-use tokio::sync::Mutex;
-
-use super::{annict, github, misskey};
+use super::{annict, cache::Cache, github, misskey};
 
 pub(crate) type Days = BTreeMap<String, Day>;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 pub(crate) struct Day {
     pub level: u8,
     pub records: Option<u64>,
@@ -22,30 +18,11 @@ pub enum Source {
     Misskey,
 }
 
-#[derive(Default)]
-struct Cache {
-    days: Days,
-    updated: Option<Instant>,
-    retry_after: Option<Instant>,
-}
+pub(super) static GITHUB: Cache<Days> = Cache::new("github-activity", Duration::from_secs(7200));
+pub(super) static ANNICT: Cache<Days> = Cache::new("annict-activity", Duration::from_secs(7200));
+pub(super) static MISSKEY: Cache<Days> = Cache::new("misskey-activity", Duration::from_secs(7200));
 
-static GITHUB: Mutex<Cache> = Mutex::const_new(Cache {
-    days: BTreeMap::new(),
-    updated: None,
-    retry_after: None,
-});
-static ANNICT: Mutex<Cache> = Mutex::const_new(Cache {
-    days: BTreeMap::new(),
-    updated: None,
-    retry_after: None,
-});
-static MISSKEY: Mutex<Cache> = Mutex::const_new(Cache {
-    days: BTreeMap::new(),
-    updated: None,
-    retry_after: None,
-});
-
-fn cache_for(source: Source) -> &'static Mutex<Cache> {
+fn cache_for(source: Source) -> &'static Cache<Days> {
     match source {
         Source::Github => &GITHUB,
         Source::Annict => &ANNICT,
@@ -53,38 +30,23 @@ fn cache_for(source: Source) -> &'static Mutex<Cache> {
     }
 }
 
-const FRESH_FOR: Duration = Duration::from_secs(1800);
-
 pub(crate) fn cached(source: Source) -> Option<Days> {
-    let cache = cache_for(source).try_lock().ok()?;
-    (cache.updated?.elapsed() < FRESH_FOR).then(|| cache.days.clone())
+    cache_for(source).cached().map(|(days, _, _)| days)
 }
 
 pub(crate) async fn load(source: Source) -> Days {
-    let mut cache = cache_for(source).lock().await;
-    let now = Instant::now();
-    let fresh = cache.updated.is_some_and(|last| last.elapsed() < FRESH_FOR);
-    if !fresh && cache.retry_after.is_none_or(|retry| retry <= now) {
-        let fetched = match source {
-            Source::Github => github::activity().await,
-            Source::Annict => annict::records::activity().await,
-            Source::Misskey => misskey::activity().await,
-        };
-        if let Some(days) = fetched {
-            cache.days = days;
-            cache.updated = Some(Instant::now());
-            cache.retry_after = None;
-        } else {
-            cache.retry_after = Some(Instant::now() + Duration::from_secs(60));
-        }
-    }
-    if cache
-        .updated
-        .is_some_and(|last| last.elapsed() < Duration::from_secs(86_400))
-    {
-        cache.days.clone()
-    } else {
-        Days::new()
+    cache_for(source)
+        .load(fetch(source))
+        .await
+        .map(|(days, _, _)| days)
+        .unwrap_or_default()
+}
+
+pub(super) async fn fetch(source: Source) -> Option<Days> {
+    match source {
+        Source::Github => github::activity().await,
+        Source::Annict => annict::records::activity().await,
+        Source::Misskey => misskey::activity().await,
     }
 }
 

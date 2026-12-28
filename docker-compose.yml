@@ -7,3 +7,8 @@ services:
       PORT: "3000"
     ports:
       - "${PORT:-3000}:3000"
+    volumes:
+      - service-cache:/service-cache
+
+volumes:
+  service-cache:

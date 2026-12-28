@@ -18,6 +18,7 @@ async fn main() {
             return;
         }
     };
+    services::start_cache().await;
     if let Err(err) = axum::serve(listener, router).await {
         eprintln!("server error: {err}");
     }

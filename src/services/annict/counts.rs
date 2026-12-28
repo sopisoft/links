@@ -1,45 +1,40 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use crate::services::cache::Cache;
 use scraper::{Html, Selector};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::Mutex;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
 pub struct Counts {
     pub watching: Option<u64>,
     pub watched: Option<u64>,
     pub records: Option<u64>,
 }
 
-static CACHE: Mutex<Option<(Instant, Counts)>> = Mutex::const_new(None);
-
-const FRESH_FOR: Duration = Duration::from_secs(600);
+pub(in crate::services) static CACHE: Cache<Counts> =
+    Cache::new("annict-counts", Duration::from_secs(3600));
 
 pub(crate) fn cached() -> Option<Counts> {
-    let (time, counts) = (*CACHE.try_lock().ok()?)?;
-    (time.elapsed() < FRESH_FOR).then_some(counts)
+    CACHE.cached().map(|(counts, _, _)| counts)
 }
 
 pub async fn counts() -> Counts {
-    let mut cache = CACHE.lock().await;
-    if let Some((time, counts)) = *cache
-        && time.elapsed() < FRESH_FOR
-    {
-        return counts;
-    }
+    CACHE
+        .load(fetch())
+        .await
+        .map(|(counts, _, _)| counts)
+        .unwrap_or_default()
+}
+
+pub(in crate::services) async fn fetch() -> Option<Counts> {
     let client = crate::services::http();
-    let counts = if let Some(counts) = from_api(client).await {
-        counts
-    } else {
-        from_public_pages(client).await
+    let counts = match from_api(client).await {
+        Some(counts) => counts,
+        None => from_public_pages(client).await,
     };
-    if counts.watching.is_none() && counts.watched.is_none() && counts.records.is_none() {
-        return cache
-            .filter(|(time, _)| time.elapsed() < Duration::from_secs(86_400))
-            .map_or(counts, |(_, counts)| counts);
-    }
-    *cache = Some((Instant::now(), counts));
-    counts
+    (counts.watching.is_some() || counts.watched.is_some() || counts.records.is_some())
+        .then_some(counts)
 }
 
 async fn from_api(client: &reqwest::Client) -> Option<Counts> {

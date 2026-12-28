@@ -17,9 +17,9 @@ http://localhost:3000 で開きます。CSS・TypeScriptを変更した場合は
 
 ```sh
 docker build -t links .
-docker run --rm --env-file .env -p 3000:3000 links
+docker run --rm --env-file .env -p 3000:3000 -v links-service-cache:/service-cache links
 ```
 
 `rust:latest` をビルドに使い、`scratch` に実行ファイルとCA証明書を配置します。ビルド対象は `linux/amd64` と `linux/arm64` です。
 
-[構成とルート](docs/renewal-design.md)
+外部サービスのデータは起動時に読み込み、起動後もバックグラウンドで更新します。Compose の名前付きボリュームに保存したデータは、コンテナ再作成後も再利用します。

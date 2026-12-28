@@ -1,12 +1,10 @@
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
+use crate::services::cache::Cache;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::Mutex;
 
+#[derive(Deserialize, Serialize)]
 pub struct Work {
     pub id: u64,
     pub title: String,
@@ -15,43 +13,22 @@ pub struct Work {
     pub year: Option<u16>,
 }
 
-#[derive(Default)]
-struct Cache {
-    entry: Option<(Instant, Arc<[Work]>)>,
-    retry_after: Option<Instant>,
-}
-
-static CACHE: Mutex<Cache> = Mutex::const_new(Cache {
-    entry: None,
-    retry_after: None,
-});
-
-const FRESH_FOR: Duration = Duration::from_secs(3600);
+pub(in crate::services) static CACHE: Cache<Arc<[Work]>> =
+    Cache::new("annict-library", Duration::from_secs(7200));
 
 pub(crate) fn cached() -> Option<Arc<[Work]>> {
-    let cache = CACHE.try_lock().ok()?;
-    let (time, data) = cache.entry.as_ref()?;
-    (time.elapsed() < FRESH_FOR).then(|| Arc::clone(data))
+    CACHE.cached().map(|(data, _, _)| data)
 }
 
 pub async fn load() -> Option<Arc<[Work]>> {
-    let mut cache = CACHE.lock().await;
-    let fresh = cache
-        .entry
-        .as_ref()
-        .is_some_and(|(time, _)| time.elapsed() < FRESH_FOR);
-    if !fresh && cache.retry_after.is_none_or(|time| time <= Instant::now()) {
-        let client = crate::services::http();
-        if let Ok(Some(works)) = tokio::time::timeout(Duration::from_secs(20), fetch(client)).await
-        {
-            cache.entry = Some((Instant::now(), works.into()));
-            cache.retry_after = None;
-        } else {
-            cache.retry_after = Some(Instant::now() + Duration::from_secs(300));
-        }
-    }
-    let (time, works) = cache.entry.as_ref()?;
-    (time.elapsed() < Duration::from_secs(86_400)).then(|| Arc::clone(works))
+    CACHE.load(fetch_snapshot()).await.map(|(data, _, _)| data)
+}
+
+pub(in crate::services) async fn fetch_snapshot() -> Option<Arc<[Work]>> {
+    let data = tokio::time::timeout(Duration::from_secs(20), fetch(crate::services::http()))
+        .await
+        .ok()??;
+    Some(data.into())
 }
 
 async fn fetch(client: &reqwest::Client) -> Option<Vec<Work>> {
