@@ -30,7 +30,8 @@ pub fn render(
                             data-replace-navigation[matches!(navigation, Navigation::Settings)]
                             aria-current=[(matches!(navigation, Navigation::Home)).then_some("page")]
                         { (copy(lang, "Home", "ホーム")) }
-                        a   href="/settings"
+                        a   href=(if matches!(navigation, Navigation::Settings) { "/" } else { "/settings" })
+                            data-settings-toggle
                             data-replace-navigation
                             aria-current=[
                                 (matches!(navigation, Navigation::Settings))
