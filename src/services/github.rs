@@ -6,15 +6,41 @@ use super::cache::Cache;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
+#[serde(try_from = "RepositoryData")]
 pub struct Repository {
     pub id: u64,
     pub name: String,
     pub description: Option<String>,
     pub language: Option<String>,
-    #[serde(alias = "html_url")]
     pub url: String,
-    #[serde(alias = "stargazers_count")]
     pub stars: u64,
+}
+
+#[derive(Deserialize)]
+struct RepositoryData {
+    id: u64,
+    name: String,
+    description: Option<String>,
+    language: Option<String>,
+    url: Option<String>,
+    html_url: Option<String>,
+    #[serde(alias = "stargazers_count")]
+    stars: u64,
+}
+
+impl TryFrom<RepositoryData> for Repository {
+    type Error = &'static str;
+
+    fn try_from(data: RepositoryData) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: data.id,
+            name: data.name,
+            description: data.description,
+            language: data.language,
+            url: data.html_url.or(data.url).ok_or("missing repository URL")?,
+            stars: data.stars,
+        })
+    }
 }
 
 pub struct Repositories {
@@ -121,7 +147,7 @@ mod tests {
     fn github_response_can_be_restored_from_cached_json() {
         let response = serde_json::json!({
             "id": 1, "name": "test", "html_url": "https://github.com/sopisoft/test",
-            "stargazers_count": 3
+            "url": "https://api.github.com/repos/sopisoft/test", "stargazers_count": 3
         });
         let repository: Repository = serde_json::from_value(response).unwrap();
         let saved = serde_json::to_value(repository).unwrap();
