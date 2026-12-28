@@ -25,8 +25,7 @@ pub struct Preview {
     pub cover_2x: Option<String>,
 }
 
-pub(in crate::services) static CACHE: Cache<Arc<[Genre]>> =
-    Cache::new("annict-genres", Duration::from_secs(21600));
+pub(in crate::services) static CACHE: Cache<Arc<[Genre]>> = Cache::new("annict-genres");
 
 pub(crate) fn cached() -> Option<Arc<[Genre]>> {
     CACHE.cached().map(|(data, _, _)| data)

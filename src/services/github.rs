@@ -49,8 +49,7 @@ pub struct Repositories {
     pub stale: bool,
 }
 
-pub(super) static CACHE: Cache<Arc<[Repository]>> =
-    Cache::new("github-repositories", Duration::from_secs(3600));
+pub(super) static CACHE: Cache<Arc<[Repository]>> = Cache::new("github-repositories");
 
 pub(crate) fn cached() -> Option<Repositories> {
     CACHE.cached().map(repositories)

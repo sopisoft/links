@@ -12,8 +12,7 @@ pub struct Counts {
     pub records: Option<u64>,
 }
 
-pub(in crate::services) static CACHE: Cache<Counts> =
-    Cache::new("annict-counts", Duration::from_secs(3600));
+pub(in crate::services) static CACHE: Cache<Counts> = Cache::new("annict-counts");
 
 pub(crate) fn cached() -> Option<Counts> {
     CACHE.cached().map(|(counts, _, _)| counts)

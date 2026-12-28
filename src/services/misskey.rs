@@ -50,7 +50,7 @@ pub struct Note {
     pub warning: Option<String>,
 }
 
-pub(super) static CACHE: Cache<Profile> = Cache::new("misskey-profile", Duration::from_secs(1800));
+pub(super) static CACHE: Cache<Profile> = Cache::new("misskey-profile");
 
 pub(crate) fn cached() -> Option<Profile> {
     CACHE.cached().map(|(profile, _, _)| profile)

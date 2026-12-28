@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, time::Duration};
+use std::collections::BTreeMap;
 
 use super::{annict, cache::Cache, github, misskey};
 
@@ -18,9 +18,9 @@ pub enum Source {
     Misskey,
 }
 
-pub(super) static GITHUB: Cache<Days> = Cache::new("github-activity", Duration::from_secs(7200));
-pub(super) static ANNICT: Cache<Days> = Cache::new("annict-activity", Duration::from_secs(7200));
-pub(super) static MISSKEY: Cache<Days> = Cache::new("misskey-activity", Duration::from_secs(7200));
+pub(super) static GITHUB: Cache<Days> = Cache::new("github-activity");
+pub(super) static ANNICT: Cache<Days> = Cache::new("annict-activity");
+pub(super) static MISSKEY: Cache<Days> = Cache::new("misskey-activity");
 
 fn cache_for(source: Source) -> &'static Cache<Days> {
     match source {

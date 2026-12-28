@@ -13,8 +13,7 @@ pub struct Work {
     pub year: Option<u16>,
 }
 
-pub(in crate::services) static CACHE: Cache<Arc<[Work]>> =
-    Cache::new("annict-library", Duration::from_secs(7200));
+pub(in crate::services) static CACHE: Cache<Arc<[Work]>> = Cache::new("annict-library");
 
 pub(crate) fn cached() -> Option<Arc<[Work]>> {
     CACHE.cached().map(|(data, _, _)| data)
